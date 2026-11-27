@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let activeTab = 0;
+    let notif = { email: true, push: false, candidates: true, leave: true };
+
+    const field = 'h-11 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body outline-none focus:border-brand-300 focus-ring';
+    const fld = (name, label, value, type) => '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + label + '</label><input name="' + name + '" type="' + (type || 'text') + '" value="' + (value || '') + '" class="' + field + '"/></div>';
+    const saveBtn = (txt) => '<button type="submit" class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600">' + txt + '</button>';
+
+    function profileTab() {
+      const t = UI.t, user = Auth.getUser() || {};
+      return (
+        '<form data-profile-form class="max-w-xl space-y-4">' +
+        '<div class="flex items-center gap-4">' + UI.avatar({ name: user.name, size: 'lg' }) + '<button type="button" class="rounded-lg border border-themed px-4 py-2 text-sm font-medium text-body hover:bg-gray-50 dark:hover:bg-gray-800">' + t('settings.profile.changePhoto') + '</button></div>' +
+        '<div class="grid gap-4 sm:grid-cols-2">' + fld('name', t('settings.profile.name'), user.name) + fld('email', t('settings.profile.email'), user.email, 'email') + '</div>' +
+        '<div class="grid gap-4 sm:grid-cols-2">' + fld('role', t('settings.profile.role'), user.role) + fld('company', t('settings.profile.company'), user.company) + '</div>' +
+        saveBtn(t('settings.profile.save')) +
+        '</form>'
+      );
+    }
+
+    function companyTab() {
+      const t = UI.t, c = Data.COMPANY;
+      return (
+        '<form data-company-form class="max-w-xl space-y-4">' +
+        '<div class="grid gap-4 sm:grid-cols-2">' + fld('name', t('settings.company.name'), c.name) + fld('legalName', t('settings.company.legalName'), c.legalName) + '</div>' +
+        '<div class="grid gap-4 sm:grid-cols-2">' + fld('cnpj', t('settings.company.cnpj'), c.cnpj) + fld('city', t('settings.company.city'), c.city) + '</div>' +
+        saveBtn(t('settings.company.save')) +
+        '</form>'
+      );
+    }
+
+    function departmentsTab() {
+      const t = UI.t, icon = UI.icon;
+      const rows = Query.headByDepartment(People.get().employees, People.get().departments);
+      return (
+        '<div><p class="mb-4 text-sm text-muted">' + t('settings.departments.desc') + '</p><ul class="space-y-2">' +
+        rows.map((d) =>
+          '<li class="flex items-center gap-3 rounded-xl border border-themed p-3"><span class="flex h-9 w-9 items-center justify-center rounded-lg text-white" style="background-color:' + d.department.color + '">' + icon(d.department.icon, { size: 16 }) + '</span><span class="flex-1 text-sm font-medium text-heading">' + d.department.name + '</span><span class="text-xs text-muted">' + t('settings.departments.people', { count: d.count }) + '</span></li>'
+        ).join('') +
+        '</ul></div>'
+      );
+    }
+
+    function notifRow(k) {
+      const t = UI.t;
+      return '<div class="flex items-center justify-between border-b border-themed py-4 last:border-0"><div><p class="text-sm font-medium text-heading">' + t('settings.notifications.' + k) + '</p><p class="text-xs text-muted">' + t('settings.notifications.' + k + 'Desc') + '</p></div>' + UI.switchToggle(notif[k], 'data-toggle="' + k + '"') + '</div>';
+    }
+    function notificationsTab() {
+      const t = UI.t;
+      return (
+        '<div class="max-w-xl">' +
+        notifRow('email') + notifRow('push') + notifRow('candidates') + notifRow('leave') +
+        '<button type="button" data-save-notif class="mt-5 rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600">' + t('common.save') + '</button>' +
+        '</div>'
+      );
+    }
+
+    function tabItems() {
+      const t = UI.t;
+      return [
+        { label: t('settings.tabs.profile'), icon: 'user', content: profileTab() },
+        { label: t('settings.tabs.company'), icon: 'building', content: companyTab() },
+        { label: t('settings.tabs.departments'), icon: 'briefcase', content: departmentsTab() },
+        { label: t('settings.tabs.notifications'), icon: 'bell', content: notificationsTab() },
+      ];
+    }
+
+    window.onTabRendered = function (index) { activeTab = index; wireTab(); };
+
+    function wireTab() {
+      const t = UI.t;
+      const pf = document.querySelector('[data-profile-form]');
+      if (pf) pf.addEventListener('submit', function (e) {
+        e.preventDefault();
+        Auth.updateProfile({ name: pf.name.value, email: pf.email.value, role: pf.role.value, company: pf.company.value });
+        UI.notify(t('settings.profile.saved'), 'success');
+      });
+      const cf = document.querySelector('[data-company-form]');
+      if (cf) cf.addEventListener('submit', function (e) { e.preventDefault(); UI.notify(t('settings.company.saved'), 'success'); });
+      const sn = document.querySelector('[data-save-notif]');
+      if (sn) sn.addEventListener('click', function () { UI.notify(t('settings.notifications.saved'), 'success'); });
+      document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', function () {
+        const k = this.getAttribute('data-toggle');
+        notif[k] = !notif[k];
+        const items = tabItems();
+        const wrap = document.querySelector('[data-tabs]');
+        const panel = wrap.querySelector('[data-tab-panel]');
+        panel.innerHTML = items[activeTab].content;
+        UI.registerTabs(wrap, items);
+        wireTab();
+      }));
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const items = tabItems();
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('settings.title'), subtitle: t('settings.subtitle') }) +
+        '<div class="surface-card rounded-2xl border p-6">' + UI.tabs(items, activeTab) + '</div>';
+      const wrap = document.querySelector('[data-tabs]');
+      UI.registerTabs(wrap, items);
+      wireTab();
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

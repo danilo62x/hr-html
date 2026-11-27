@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let filters = { query: '', departmentId: '', mode: '' };
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const jobs = Recruit.get().jobs;
+      const departments = People.get().departments;
+      const rows = Query.filterJobs(jobs, filters).filter((j) => j.status !== 'closed');
+
+      const selectCls = 'h-11 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card';
+      const deptOpts = '<option value="">' + t('jobs.filters.allDepartments') + '</option>' + departments.map((d) => '<option value="' + d.id + '"' + (String(filters.departmentId) === String(d.id) ? ' selected' : '') + '>' + d.name + '</option>').join('');
+      const modeOpts = '<option value="">' + t('jobs.filters.allModes') + '</option>' + ['remote', 'hybrid', 'onsite'].map((m) => '<option value="' + m + '"' + (filters.mode === m ? ' selected' : '') + '>' + t('jobs.modes.' + m) + '</option>').join('');
+
+      const grid = rows.length === 0
+        ? UI.emptyState({ icon: 'briefcase', title: t('jobs.empty') })
+        : '<div class="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">' + rows.map((j) => UI.jobCard(j, 'public')).join('') + '</div>';
+
+      document.getElementById('tx-main').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">' +
+        '<div class="max-w-2xl"><h1 class="text-3xl font-bold text-heading sm:text-4xl">' + t('jobs.title') + '</h1><p class="mt-3 text-muted">' + t('jobs.subtitle') + '</p></div>' +
+        '<div class="mt-8 flex flex-col gap-3 sm:flex-row">' +
+        '<div class="relative flex-1"><span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">' + icon('search', { size: 18 }) + '</span><input data-q value="' + filters.query + '" placeholder="' + t('jobs.search') + '" class="h-11 w-full rounded-lg border border-themed bg-card-bg pl-10 pr-3 text-sm text-body focus-ring surface-card"/></div>' +
+        '<select data-dept class="' + selectCls + '">' + deptOpts + '</select>' +
+        '<select data-mode class="' + selectCls + '">' + modeOpts + '</select>' +
+        '</div>' + grid + '</div>';
+
+      const main = document.getElementById('tx-main');
+      const q = main.querySelector('[data-q]');
+      q.addEventListener('input', function () {
+        filters.query = q.value;
+        window.renderPage();
+        const el = document.querySelector('[data-q]');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      });
+      main.querySelector('[data-dept]').addEventListener('change', function () { filters.departmentId = this.value ? Number(this.value) : ''; window.renderPage(); });
+      main.querySelector('[data-mode]').addEventListener('change', function () { filters.mode = this.value; window.renderPage(); });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let charts = [];
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const employees = People.get().employees;
+      const departments = People.get().departments;
+      const entries = Time.get().entries;
+      const requests = Time.get().requests;
+      const payslips = Payroll.get().payslips;
+      const period = Payroll.get().period;
+      const user = Auth.getUser();
+
+      const m = Query.computeMetrics(employees, entries, payslips, period);
+      const byDept = Query.headByDepartment(employees, departments);
+      const bdays = Query.birthdays(employees, 5);
+      const pending = Query.pendingRequests(requests).slice(0, 5);
+
+      const kpis =
+        '<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">' +
+        UI.kpiCard({ title: t('dashboard.kpis.headcount'), value: m.headcount, icon: 'users', accent: 'brand', trend: 'up', trendValue: '4%' }) +
+        UI.kpiCard({ title: t('dashboard.kpis.turnover'), value: m.turnover + '%', icon: 'trending-down', accent: 'success', trend: 'down', trendValue: '1.2%' }) +
+        UI.kpiCard({ title: t('dashboard.kpis.absenteeism'), value: m.absenteeism + '%', icon: 'calendar-check', accent: 'warning' }) +
+        UI.kpiCard({ title: t('dashboard.kpis.payroll'), value: UI.fmt(m.payrollCost), icon: 'file-text', accent: 'info', trend: 'up', trendValue: '3%' }) +
+        '</div>';
+
+      const charts1 =
+        '<div class="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 xl:col-span-2"><h3 class="text-base font-semibold text-heading">' + t('dashboard.headcountTitle') + '</h3><div class="mt-4" id="chart-head"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5"><h3 class="text-base font-semibold text-heading">' + t('dashboard.departmentTitle') + '</h3><div class="mt-4" id="chart-dept"></div></div>' +
+        '</div>';
+
+      const bdayList = bdays.length === 0
+        ? '<p class="mt-6 text-center text-sm text-muted">' + t('dashboard.noBirthdays') + '</p>'
+        : '<ul class="mt-4 space-y-3">' + bdays.map((e) =>
+            '<li class="flex items-center gap-3">' + UI.avatar({ src: e.avatar, name: e.name, size: 'sm' }) + '<div class="flex-1"><p class="text-sm font-medium text-heading">' + e.name + '</p><p class="text-xs text-muted">' + e.role + '</p></div><span class="flex items-center gap-1 text-xs text-muted">' + icon('gift', { size: 14, className: 'text-brand-500' }) + new Date(e.birthday).getDate() + '/06</span></li>'
+          ).join('') + '</ul>';
+
+      const charts2 =
+        '<div class="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 xl:col-span-2"><h3 class="text-base font-semibold text-heading">' + t('dashboard.hiresTitle') + '</h3><div class="mt-4" id="chart-hires"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5"><h3 class="text-base font-semibold text-heading">' + t('dashboard.birthdaysTitle') + '</h3>' + bdayList + '</div>' +
+        '</div>';
+
+      const pendingList = pending.length === 0
+        ? '<p class="mt-6 text-center text-sm text-muted">' + t('dashboard.noPending') + '</p>'
+        : '<ul class="mt-4 divide-y divide-themed">' + pending.map((r) => {
+            const emp = Query.employeeById(employees, r.employeeId) || {};
+            return '<li class="flex items-center gap-3 py-3">' + UI.avatar({ src: emp.avatar, name: emp.name, size: 'sm' }) + '<div class="flex-1"><p class="text-sm font-medium text-heading">' + (emp.name || '') + '</p><p class="text-xs text-muted">' + t('leave.types.' + r.type) + ' · ' + t('leave.daysCount', { count: r.days }) + '</p></div>' + UI.leaveStatusPill(r.status) + '</li>';
+          }).join('') + '</ul>';
+
+      const pendingSec =
+        '<div class="mt-5 surface-card rounded-2xl border p-5"><div class="flex items-center justify-between"><h3 class="text-base font-semibold text-heading">' + t('dashboard.pendingTitle') + '</h3><a href="app-ferias.html" class="text-sm font-medium text-brand-600 hover:text-brand-700">' + t('common.viewAll') + '</a></div>' + pendingList + '</div>';
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('dashboard.title'), subtitle: t('dashboard.welcome', { name: (user && user.name) || '' }) }) +
+        kpis + charts1 + charts2 + pendingSec;
+
+      renderCharts();
+    };
+
+    function chartBase() {
+      const dark = UIState.get().darkMode;
+      return {
+        chart: { fontFamily: 'Outfit, sans-serif', toolbar: { show: false }, foreColor: dark ? '#98a2b3' : '#667085' },
+        grid: { borderColor: dark ? '#1f2937' : '#e4e7ec', strokeDashArray: 3 },
+        dataLabels: { enabled: false },
+        tooltip: { theme: dark ? 'dark' : 'light' },
+        legend: { labels: { colors: dark ? '#98a2b3' : '#667085' } },
+      };
+    }
+
+    function renderCharts() {
+      if (typeof ApexCharts === 'undefined') return;
+      charts.forEach((c) => c.destroy());
+      charts = [];
+      const t = UI.t;
+      const base = chartBase();
+      const employees = People.get().employees;
+      const departments = People.get().departments;
+      const head = Query.headcountSeries();
+      const byDept = Query.headByDepartment(employees, departments);
+      const hires = Query.hiresVsTerminations();
+
+      const headEl = document.getElementById('chart-head');
+      if (headEl) {
+        const c = new ApexCharts(headEl, Object.assign({}, base, {
+          chart: Object.assign({}, base.chart, { type: 'area', height: 300 }),
+          series: [{ name: t('dashboard.kpis.headcount'), data: head.values }],
+          xaxis: { categories: head.categories },
+          stroke: { curve: 'smooth', width: 2 },
+          fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0.05 } },
+          colors: ['#465fff'],
+        }));
+        c.render();
+        charts.push(c);
+      }
+
+      const deptEl = document.getElementById('chart-dept');
+      if (deptEl) {
+        const c = new ApexCharts(deptEl, Object.assign({}, base, {
+          chart: Object.assign({}, base.chart, { type: 'donut', height: 300 }),
+          series: byDept.map((d) => d.count),
+          labels: byDept.map((d) => d.department.name),
+          colors: byDept.map((d) => d.department.color),
+          legend: { position: 'bottom', labels: base.legend.labels },
+          stroke: { width: 0 },
+          plotOptions: { pie: { donut: { size: '68%' } } },
+        }));
+        c.render();
+        charts.push(c);
+      }
+
+      const hiresEl = document.getElementById('chart-hires');
+      if (hiresEl) {
+        const c = new ApexCharts(hiresEl, Object.assign({}, base, {
+          chart: Object.assign({}, base.chart, { type: 'bar', height: 300 }),
+          series: [
+            { name: t('dashboard.hires'), data: hires.hires },
+            { name: t('dashboard.terminations'), data: hires.terminations },
+          ],
+          plotOptions: { bar: { columnWidth: '45%', borderRadius: 3 } },
+          xaxis: { categories: hires.categories },
+          legend: { show: true, position: 'top', labels: base.legend.labels },
+          colors: ['#12b76a', '#f04438'],
+        }));
+        c.render();
+        charts.push(c);
+      }
+    }
+
+    window.onThemeChange = function () { renderCharts(); };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    window.renderPage = function () {
+      const t = UI.t;
+      const st = Time.get();
+      const period = st.period;
+      const rows = Query.timeEntriesByPeriod(st.entries, period.from, period.to);
+
+      const present = rows.filter((e) => e.status === 'present' || e.status === 'remote').length;
+      const late = rows.filter((e) => e.status === 'late').length;
+      const absent = rows.filter((e) => e.status === 'absent').length;
+      const balance = Math.round(rows.reduce((s, e) => s + (e.balance || 0), 0) * 10) / 10;
+
+      const inputCls = 'h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card';
+      const action =
+        '<div class="flex items-center gap-2">' +
+        '<label class="flex items-center gap-1.5 text-xs text-muted">' + t('time.from') + '<input type="date" data-from value="' + period.from + '" class="' + inputCls + '"/></label>' +
+        '<label class="flex items-center gap-1.5 text-xs text-muted">' + t('time.to') + '<input type="date" data-to value="' + period.to + '" class="' + inputCls + '"/></label>' +
+        '</div>';
+
+      const summary =
+        '<div class="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">' +
+        UI.kpiCard({ title: t('time.summary.present'), value: present, icon: 'check-circle', accent: 'success' }) +
+        UI.kpiCard({ title: t('time.summary.late'), value: late, icon: 'clock', accent: 'warning' }) +
+        UI.kpiCard({ title: t('time.summary.absent'), value: absent, icon: 'x-circle', accent: 'error' }) +
+        UI.kpiCard({ title: t('time.summary.balance'), value: balance + 'h', icon: 'trending-up', accent: 'brand' }) +
+        '</div>';
+
+      let table;
+      if (rows.length === 0) {
+        table = UI.emptyState({ icon: 'clock', title: t('time.empty') });
+      } else {
+        table =
+          '<div class="surface-card overflow-hidden rounded-xl border"><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-themed text-muted">' +
+          ['employee', 'date', 'clockIn', 'clockOut', 'late', 'balance', 'status'].map((k) => '<th class="px-5 py-3 font-medium">' + t('time.columns.' + k) + '</th>').join('') +
+          '</tr></thead><tbody>' + rows.map((e) => UI.timeEntryRow(e)).join('') + '</tbody></table></div></div>';
+      }
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('time.title'), subtitle: t('time.subtitle'), action: action }) + summary + table;
+
+      const page = document.getElementById('page');
+      page.querySelector('[data-from]').addEventListener('change', function () { Time.setPeriod(this.value, period.to); window.renderPage(); });
+      page.querySelector('[data-to]').addEventListener('change', function () { Time.setPeriod(period.from, this.value); window.renderPage(); });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

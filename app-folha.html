@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    window.renderPage = function () {
+      const t = UI.t, lang = UI.lang();
+      const st = Payroll.get();
+      const payslips = st.payslips;
+      const period = st.period;
+      const periods = Array.from(new Set(payslips.map((p) => p.period))).sort().reverse();
+      const rows = Query.payslipsByPeriod(payslips, period);
+      const total = Query.payrollTotal(payslips, period);
+      const average = rows.length ? Math.round(total / rows.length) : 0;
+
+      const periodOpts = periods.map((p) => '<option value="' + p + '"' + (p === period ? ' selected' : '') + '>' + Format.formatMonthYear(p, lang) + '</option>').join('');
+      const action = '<select data-period class="h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card">' + periodOpts + '</select>';
+
+      const summary =
+        '<div class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">' +
+        UI.kpiCard({ title: t('payroll.total'), value: UI.fmt(total), icon: 'file-text', accent: 'brand' }) +
+        UI.kpiCard({ title: t('payroll.headcount'), value: rows.length, icon: 'users', accent: 'info' }) +
+        UI.kpiCard({ title: t('payroll.average'), value: UI.fmt(average), icon: 'dollar', accent: 'success' }) +
+        '</div>';
+
+      const grid = rows.length === 0
+        ? UI.emptyState({ icon: 'file-text', title: t('common.noResults') })
+        : '<div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">' + rows.map((p) => UI.payslipCard(p)).join('') + '</div>';
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('payroll.title'), subtitle: t('payroll.subtitle'), action: action }) + summary + grid;
+
+      document.querySelector('[data-period]').addEventListener('change', function () { Payroll.setPeriod(this.value); window.renderPage(); });
+    };
+
+    // Delegated export (mock).
+    document.addEventListener('click', function (e) {
+      if (e.target.closest('[data-export-payslip]')) UI.notify(UI.t('payroll.exported'), 'success');
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

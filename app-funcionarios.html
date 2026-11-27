@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let view = 'table';
+
+    function profileBody(e) {
+      const t = UI.t, icon = UI.icon, lang = UI.lang();
+      const st = People.get();
+      const dl = (label, value) => '<div><dt class="text-xs text-muted">' + label + '</dt><dd class="font-medium text-heading">' + value + '</dd></div>';
+      const docs = ['doc1', 'doc2', 'doc3'].map((d) =>
+        '<li class="flex items-center gap-2 rounded-lg border border-themed p-2.5 text-sm text-body">' + icon('file-text', { size: 16, className: 'text-brand-500' }) + '<span class="flex-1">' + t('employees.profile.' + d) + '</span>' + icon('download', { size: 15, className: 'text-muted' }) + '</li>'
+      ).join('');
+      const events = ['event1', 'event2', 'event3'].map((ev) =>
+        '<li class="relative text-sm text-body"><span class="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-brand-500"></span>' + t('employees.profile.' + ev) + '</li>'
+      ).join('');
+      return (
+        '<div class="space-y-6">' +
+        '<div class="flex flex-col items-center text-center">' + UI.avatar({ src: e.avatar, name: e.name, size: 'xl' }) + '<p class="mt-3 text-lg font-semibold text-heading">' + e.name + '</p><p class="text-sm text-muted">' + e.role + '</p><div class="mt-3">' + UI.employeeStatusPill(e.status) + '</div></div>' +
+        '<div><h4 class="text-xs font-semibold uppercase tracking-wider text-muted">' + t('employees.profile.contact') + '</h4><dl class="mt-3 space-y-2 text-sm"><div class="flex items-center gap-2 text-body">' + icon('mail', { size: 15, className: 'text-muted' }) + ' ' + e.email + '</div><div class="flex items-center gap-2 text-body">' + icon('phone', { size: 15, className: 'text-muted' }) + ' ' + e.phone + '</div><div class="flex items-center gap-2 text-body">' + icon('map-pin', { size: 15, className: 'text-muted' }) + ' ' + e.location + '</div></dl></div>' +
+        '<div><h4 class="text-xs font-semibold uppercase tracking-wider text-muted">' + t('employees.profile.job') + '</h4><dl class="mt-3 grid grid-cols-2 gap-3 text-sm">' +
+        dl(t('employees.columns.department'), Query.departmentName(st.departments, e.departmentId)) +
+        dl(t('employees.columns.manager'), Query.managerName(st.employees, e.managerId)) +
+        dl(t('employees.columns.admission'), UI.fmtDate(e.admission)) +
+        dl(t('employees.profile.tenure'), Format.tenure(e.admission, lang)) +
+        dl(t('employees.columns.contract'), t('employees.contracts.' + e.contract)) +
+        dl(t('employees.columns.salary'), UI.fmt(e.salary)) +
+        '</dl></div>' +
+        '<div><h4 class="text-xs font-semibold uppercase tracking-wider text-muted">' + t('employees.profile.documents') + '</h4><ul class="mt-3 space-y-2">' + docs + '</ul></div>' +
+        '<div><h4 class="text-xs font-semibold uppercase tracking-wider text-muted">' + t('employees.profile.history') + '</h4><ol class="mt-3 space-y-3 border-l border-themed pl-4">' + events + '</ol></div>' +
+        '</div>'
+      );
+    }
+
+    function openProfile(id) {
+      const e = Query.employeeById(People.get().employees, id);
+      if (!e) return;
+      const drawer = document.getElementById('emp-drawer');
+      drawer.querySelector('[data-drawer-body]').innerHTML = profileBody(e);
+      UI.openDrawer('emp-drawer');
+    }
+    window.openProfile = openProfile;
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const st = People.get();
+      const filters = st.filters;
+      const rows = Query.filterEmployees(st.employees, filters);
+
+      const selectCls = 'h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card';
+      const deptOpts = '<option value="">' + t('employees.filters.allDepartments') + '</option>' + st.departments.map((d) => '<option value="' + d.id + '"' + (String(filters.departmentId) === String(d.id) ? ' selected' : '') + '>' + d.name + '</option>').join('');
+      const statusOpts = '<option value="">' + t('employees.filters.allStatuses') + '</option>' + ['active', 'vacation', 'leave', 'terminated'].map((s) => '<option value="' + s + '"' + (filters.status === s ? ' selected' : '') + '>' + t('employees.statuses.' + s) + '</option>').join('');
+      const contractOpts = '<option value="">' + t('employees.filters.allContracts') + '</option>' + ['clt', 'pj', 'intern'].map((c) => '<option value="' + c + '"' + (filters.contract === c ? ' selected' : '') + '>' + t('employees.contracts.' + c) + '</option>').join('');
+
+      const viewToggle =
+        '<div class="flex items-center gap-1 rounded-lg border border-themed p-1">' +
+        '<button type="button" data-view="table" class="flex h-8 w-8 items-center justify-center rounded-md ' + (view === 'table' ? 'bg-brand-500 text-white' : 'text-muted') + '" aria-label="' + t('employees.viewTable') + '">' + icon('bar-chart', { size: 16 }) + '</button>' +
+        '<button type="button" data-view="grid" class="flex h-8 w-8 items-center justify-center rounded-md ' + (view === 'grid' ? 'bg-brand-500 text-white' : 'text-muted') + '" aria-label="' + t('employees.viewGrid') + '">' + icon('grid', { size: 16 }) + '</button>' +
+        '</div>';
+
+      let content;
+      if (view === 'table') {
+        content = UI.dataTable({
+          id: 'emp-table',
+          pageSize: 8,
+          searchKeys: ['name', 'role', 'email'],
+          rows: rows,
+          columns: [
+            { key: 'name', header: t('employees.columns.name'), render: (e) =>
+              '<button type="button" data-emp="' + e.id + '" class="flex items-center gap-3 text-left">' + UI.avatar({ src: e.avatar, name: e.name, size: 'sm' }) + '<div><p class="font-medium text-heading hover:text-brand-600">' + e.name + '</p><p class="text-xs text-muted">' + e.role + '</p></div></button>' },
+            { key: 'departmentId', header: t('employees.columns.department'), render: (e) => '<span class="text-muted">' + Query.departmentName(People.get().departments, e.departmentId) + '</span>' },
+            { key: 'admission', header: t('employees.columns.admission'), render: (e) => '<span class="text-muted">' + UI.fmtDate(e.admission) + '</span>' },
+            { key: 'salary', header: t('employees.columns.salary'), render: (e) => '<span class="font-medium text-heading">' + UI.fmt(e.salary) + '</span>' },
+            { key: 'status', header: t('employees.columns.status'), render: (e) => UI.employeeStatusPill(e.status) },
+            { key: 'actions', header: '', sortable: false, render: (e) =>
+              '<div class="flex justify-end gap-1"><button type="button" data-emp="' + e.id + '" class="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-brand-600 dark:hover:bg-gray-800" aria-label="' + t('employees.viewProfile') + '">' + icon('eye', { size: 16 }) + '</button>' +
+              '<button type="button" data-remove="' + e.id + '" class="rounded-md p-1.5 text-muted hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-500/10" aria-label="' + t('common.delete') + '">' + icon('trash', { size: 16 }) + '</button></div>' },
+          ],
+        });
+      } else {
+        content = '<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">' + rows.map((e) => UI.employeeCard(e)).join('') + '</div>';
+      }
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('employees.title'), subtitle: t('employees.subtitle'), action: viewToggle }) +
+        UI.filterBar('<select data-f="departmentId" class="' + selectCls + '">' + deptOpts + '</select><select data-f="status" class="' + selectCls + '">' + statusOpts + '</select><select data-f="contract" class="' + selectCls + '">' + contractOpts + '</select>') +
+        content +
+        UI.drawer('emp-drawer', { title: t('employees.profile.title') });
+
+      if (view === 'table') UI.renderTable('emp-table');
+
+      const page = document.getElementById('page');
+      page.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { view = b.getAttribute('data-view'); window.renderPage(); }));
+      page.querySelectorAll('[data-f]').forEach((s) => s.addEventListener('change', () => {
+        const patch = {}; patch[s.getAttribute('data-f')] = s.getAttribute('data-f') === 'departmentId' ? (s.value ? Number(s.value) : '') : s.value;
+        People.setFilters(patch); window.renderPage();
+      }));
+    };
+
+    // Delegated handlers for table/grid actions (survive re-renders).
+    document.addEventListener('click', function (e) {
+      const emp = e.target.closest('[data-emp], [data-employee-id]');
+      if (emp) { openProfile(Number(emp.getAttribute('data-emp') || emp.getAttribute('data-employee-id'))); return; }
+      const rm = e.target.closest('[data-remove]');
+      if (rm) {
+        People.removeEmployee(Number(rm.getAttribute('data-remove')));
+        UI.notify(UI.t('employees.removed'), 'success');
+        window.renderPage();
+      }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

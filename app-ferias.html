@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>RH — Gestão de Pessoas</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/hr.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let activeTab = 0;
+
+    const TYPE_COLOR = { vacation: 'brand', sick: 'error', personal: 'warning', maternity: 'success', remote: 'gray' };
+
+    function pendingTabContent() {
+      const t = UI.t;
+      const requests = Time.get().requests;
+      const sorted = [...requests].sort((a, b) => (a.status === 'pending' ? -1 : 1) - (b.status === 'pending' ? -1 : 1));
+      return (
+        '<div class="surface-card overflow-hidden rounded-xl border"><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-themed text-muted">' +
+        '<th class="px-5 py-3 font-medium">' + t('leave.columns.employee') + '</th>' +
+        '<th class="px-5 py-3 font-medium">' + t('leave.columns.type') + '</th>' +
+        '<th class="px-5 py-3 font-medium">' + t('leave.columns.period') + '</th>' +
+        '<th class="px-5 py-3 font-medium">' + t('leave.columns.days') + '</th>' +
+        '<th class="px-5 py-3 font-medium">' + t('leave.columns.status') + '</th>' +
+        '<th class="px-5 py-3 text-right font-medium">' + t('leave.columns.actions') + '</th>' +
+        '</tr></thead><tbody>' + sorted.map((r) => UI.leaveRequestRow(r)).join('') + '</tbody></table></div></div>'
+      );
+    }
+
+    function calendarTabContent() {
+      const t = UI.t;
+      const requests = Time.get().requests;
+      const employees = People.get().employees;
+      const upcoming = requests.filter((r) => r.status === 'approved').sort((a, b) => a.from.localeCompare(b.from));
+      if (upcoming.length === 0) return UI.emptyState({ icon: 'calendar', title: t('leave.empty') });
+      return (
+        '<div class="surface-card rounded-xl border p-5"><ul class="space-y-3">' +
+        upcoming.map((r) => {
+          const emp = Query.employeeById(employees, r.employeeId) || {};
+          return '<li class="flex items-center gap-4 rounded-xl border border-themed p-4">' + UI.avatar({ src: emp.avatar, name: emp.name, size: 'sm' }) +
+            '<div class="flex-1"><p class="text-sm font-medium text-heading">' + (emp.name || '') + '</p><p class="text-xs text-muted">' + UI.fmtDate(r.from) + ' → ' + UI.fmtDate(r.to) + ' · ' + t('leave.daysCount', { count: r.days }) + '</p></div>' +
+            UI.badge(t('leave.types.' + r.type), TYPE_COLOR[r.type] || 'gray') + '</li>';
+        }).join('') +
+        '</ul></div>'
+      );
+    }
+
+    function tabItems() {
+      const t = UI.t;
+      return [
+        { label: t('leave.pendingTab'), icon: 'calendar-check', content: pendingTabContent() },
+        { label: t('leave.calendarTab'), icon: 'calendar', content: calendarTabContent() },
+      ];
+    }
+
+    window.onTabRendered = function (index) { activeTab = index; };
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const items = tabItems();
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('leave.title'), subtitle: t('leave.subtitle') }) +
+        '<div class="surface-card rounded-2xl border p-6">' + UI.tabs(items, activeTab) + '</div>';
+      const wrap = document.querySelector('[data-tabs]');
+      UI.registerTabs(wrap, items);
+    };
+
+    // Delegated approve/reject (re-renders the active tab content).
+    document.addEventListener('click', function (e) {
+      const ap = e.target.closest('[data-approve]');
+      const rj = e.target.closest('[data-reject]');
+      if (!ap && !rj) return;
+      if (ap) { Time.approve(Number(ap.getAttribute('data-approve'))); UI.notify(UI.t('leave.approved'), 'success'); }
+      if (rj) { Time.reject(Number(rj.getAttribute('data-reject'))); UI.notify(UI.t('leave.rejected'), 'warning'); }
+      const items = tabItems();
+      const wrap = document.querySelector('[data-tabs]');
+      const panel = wrap && wrap.querySelector('[data-tab-panel]');
+      if (panel && items[activeTab]) panel.innerHTML = items[activeTab].content;
+      if (wrap) UI.registerTabs(wrap, items);
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>
